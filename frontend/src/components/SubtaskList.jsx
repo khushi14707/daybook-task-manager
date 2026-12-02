@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import API from "../services/api.jsx";
 
-function SubtaskList({ taskId }) {
+function SubtaskList({ taskId, onChanged }) {
   const [subtasks, setSubtasks] = useState([]);
   const [newTitle, setNewTitle] = useState("");
   const [loading, setLoading] = useState(true);
@@ -30,8 +30,9 @@ function SubtaskList({ taskId }) {
     try {
       await API.post(`/tasks/${taskId}/subtasks`, { title: newTitle.trim() });
       setNewTitle("");
-      fetchSubtasks();
-    } catch (err) {
+      await fetchSubtasks();
+      onChanged?.();
+    } catch {
       toast.error("Unable to add subtask");
     }
   };
@@ -41,8 +42,9 @@ function SubtaskList({ taskId }) {
       await API.put(`/tasks/${taskId}/subtasks/${subtask.id}`, {
         completed: !subtask.completed,
       });
-      fetchSubtasks();
-    } catch (err) {
+      await fetchSubtasks();
+      onChanged?.();
+    } catch {
       toast.error("Unable to update subtask");
     }
   };
@@ -50,8 +52,9 @@ function SubtaskList({ taskId }) {
   const deleteSubtask = async (id) => {
     try {
       await API.delete(`/tasks/${taskId}/subtasks/${id}`);
-      fetchSubtasks();
-    } catch (err) {
+      await fetchSubtasks();
+      onChanged?.();
+    } catch {
       toast.error("Unable to delete subtask");
     }
   };

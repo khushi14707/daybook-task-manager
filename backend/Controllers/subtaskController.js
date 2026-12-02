@@ -1,8 +1,8 @@
 const db = require("../db");
+const { logActivity } = require("../utils/activity");
 
-// Har function pehle check karta hai ki task is user ka hi hai
 const findOwnedTask = (taskId, userId) =>
-  db.prepare("SELECT id FROM tasks WHERE id = ? AND user_id = ?").get(taskId, userId);
+  db.prepare("SELECT id, title FROM tasks WHERE id = ? AND user_id = ?").get(taskId, userId);
 
 // GET /api/tasks/:taskId/subtasks
 exports.getSubtasks = (req, res) => {
@@ -36,6 +36,7 @@ exports.createSubtask = (req, res) => {
       .run(req.params.taskId, title.trim());
 
     const newSubtask = db.prepare("SELECT * FROM subtasks WHERE id = ?").get(result.lastInsertRowid);
+    logActivity(req.userId, task.id, "subtask_added", `Added subtask "${newSubtask.title}" to "${task.title}"`);
     res.status(201).json(newSubtask);
   } catch (err) {
     res.status(500).json({ message: err.message });

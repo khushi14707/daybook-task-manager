@@ -2,20 +2,46 @@ import { Fragment, useState } from "react";
 import toast from "react-hot-toast";
 import API from "../services/api.jsx";
 import SubtaskList from "./SubtaskList";
+import { isOverdue } from "../utils/taskUtils";
 
-function TaskTable({ tasks, fetchTasks }) {
+function TaskTable({ tasks, fetchTasks, mode = "active" }) {
   const [expandedId, setExpandedId] = useState(null);
 
+  const notifySync = () => window.dispatchEvent(new CustomEvent("tasks-updated"));
+
   const deleteTask = async (id) => {
-    const confirmDelete = window.confirm("Are you sure you want to delete this task?");
+    const confirmDelete = window.confirm("Move this task to trash?");
     if (!confirmDelete) return;
 
     try {
       await API.delete(`/tasks/${id}`);
-      toast.success("Task deleted");
+      toast.success("Task moved to trash");
       fetchTasks();
-    } catch (error) {
+      notifySync();
+    } catch {
       toast.error("Unable to delete task");
+    }
+  };
+
+  const restoreTask = async (id) => {
+    try {
+      await API.put(`/tasks/${id}/restore`);
+      toast.success("Task restored");
+      fetchTasks();
+      notifySync();
+    } catch {
+      toast.error("Unable to restore task");
+    }
+  };
+
+  const permanentDeleteTask = async (id) => {
+    if (!window.confirm("Permanently delete this task? This cannot be undone.")) return;
+    try {
+      await API.delete(`/tasks/${id}/permanent`);
+      toast.success("Task permanently deleted");
+      fetchTasks();
+    } catch {
+      toast.error("Unable to permanently delete task");
     }
   };
 
@@ -25,22 +51,21 @@ function TaskTable({ tasks, fetchTasks }) {
         status: task.status === "Completed" ? "Pending" : "Completed",
       });
       fetchTasks();
-    } catch (error) {
+      notifySync();
+    } catch {
       toast.error("Unable to update task");
     }
-  };
-
-  const isOverdue = (task) => {
-    if (!task.dueDate || task.status === "Completed") return false;
-    const today = new Date().toISOString().slice(0, 10);
-    return task.dueDate < today;
   };
 
   if (tasks.length === 0) {
     return (
       <div className="empty-state light">
-        <h3>No tasks yet</h3>
-        <p>Add your first task to get started.</p>
+        <h3>{mode === "trash" ? "Trash is empty" : "No tasks yet"}</h3>
+        <p>
+          {mode === "trash"
+            ? "Deleted tasks will appear here for recovery."
+            : "Add your first task to get started."}
+        </p>
       </div>
     );
   }
@@ -60,8 +85,9 @@ function TaskTable({ tasks, fetchTasks }) {
         </thead>
         <tbody>
           {tasks.map((task) => {
-            const overdue = isOverdue(task);
+            const overdue = mode === "active" && isOverdue(task);
             const expanded = expandedId === task.id;
+            const statusClass = task.status.toLowerCase().replace(/\s+/g, "-");
 
             return (
               <Fragment key={task.id}>
@@ -75,17 +101,35 @@ function TaskTable({ tasks, fetchTasks }) {
                     <span className={`pill ${task.priority.toLowerCase()}`}>{task.priority}</span>
                   </td>
                   <td>
-                    <span className={`pill ${overdue ? "overdue" : task.status.toLowerCase()}`}>
+                    <span className={`pill ${overdue ? "overdue" : statusClass}`}>
                       {overdue ? "Overdue" : task.status}
                     </span>
                   </td>
                   <td>{task.dueDate || "—"}</td>
                   <td>
                     <div className="table-actions" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => toggleStatus(task)}>
-                        {task.status === "Completed" ? "Undo" : "Done"}
-                      </button>
-                      <button onClick={() => deleteTask(task.id)}>Delete</button>
+                      {mode === "trash" ? (
+                        <>
+                          <button className="restore-btn" onClick={() => restoreTask(task.id)}>
+                            Restore
+                          </button>
+                          <button
+                            className="danger-btn"
+                            onClick={() => permanentDeleteTask(task.id)}
+                          >
+                            Delete Forever
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button onClick={() => toggleStatus(task)}>
+                            {task.status === "Completed" ? "Undo" : "Done"}
+                          </button>
+                          <button className="danger-btn" onClick={() => deleteTask(task.id)}>
+                            Trash
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -95,7 +139,9 @@ function TaskTable({ tasks, fetchTasks }) {
                       {task.description && (
                         <p className="expand-description">{task.description}</p>
                       )}
-                      <SubtaskList taskId={task.id} />
+                      {mode === "active" && (
+                        <SubtaskList taskId={task.id} onChanged={fetchTasks} />
+                      )}
                     </td>
                   </tr>
                 )}
